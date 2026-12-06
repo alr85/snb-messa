@@ -32,12 +32,6 @@ fun CheckweigherCalibrationNavGraphContent(
             }
         }
 
-        composable("CwScaleDetails") {
-            onScreenChanged {
-                CalCwScaleDetails(viewModel)
-            }
-        }
-
         composable("CwSystemDetails") {
             onScreenChanged {
                 CalCwSystemDetails(viewModel)
@@ -56,9 +50,9 @@ fun CheckweigherCalibrationNavGraphContent(
             }
         }
 
-        composable("CwStaticScaleReference") {
+        composable("CwScaleDetails") {
             onScreenChanged {
-                CalCwStaticScaleReference(viewModel)
+                CalCwScaleDetails(viewModel)
             }
         }
 
@@ -74,12 +68,6 @@ fun CheckweigherCalibrationNavGraphContent(
             }
         }
 
-        composable("CwEngineerTestWeight") {
-            onScreenChanged {
-                CalCwEngineerTestWeight(viewModel)
-            }
-        }
-
         composable("CwDynamicTestAsFound") {
             onScreenChanged {
                 CalCwDynamicTestAsFound(viewModel)
@@ -92,9 +80,27 @@ fun CheckweigherCalibrationNavGraphContent(
             }
         }
 
+        composable("CwStaticScaleReference") {
+            onScreenChanged {
+                CalCwStaticScaleReference(viewModel)
+            }
+        }
+
+        composable("CwEngineerTestWeight") {
+            onScreenChanged {
+                CalCwEngineerTestWeight(viewModel)
+            }
+        }
+
         composable("CwStaticTestAsFound") {
             onScreenChanged {
                 CalCwStaticTestAsFound(viewModel)
+            }
+        }
+
+        composable("CwRejectVerification") {
+            onScreenChanged {
+                CalCwRejectVerification(viewModel)
             }
         }
 
@@ -125,12 +131,6 @@ fun CheckweigherCalibrationNavGraphContent(
         composable("CwBinDoorMonitor") {
             onScreenChanged {
                 CalCwBinDoorMonitor(viewModel)
-            }
-        }
-
-        composable("CwRejectVerification") {
-            onScreenChanged {
-                CalCwRejectVerification(viewModel)
             }
         }
 

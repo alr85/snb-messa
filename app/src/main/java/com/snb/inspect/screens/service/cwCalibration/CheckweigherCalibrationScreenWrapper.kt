@@ -53,23 +53,23 @@ fun CheckweigherCalibrationScreenWrapper(
         } else {
             listOf(
                 "CheckweigherCalibrationStart/{calibrationId}",
-                "CwScaleDetails",
                 "CwSystemDetails",
                 "CwSystemChecklist",
                 "CwIndicators",
-                "CwStaticScaleReference",
+                "CwScaleDetails",
                 "CwTolerancesAndAssessment",
                 "CwTestProductDetails",
-                "CwEngineerTestWeight",
                 "CwDynamicTestAsFound",
                 "CwDynamicEccentricityTest",
+                "CwStaticScaleReference",
+                "CwEngineerTestWeight",
                 "CwStaticTestAsFound",
+                "CwRejectVerification",
                 "CwInfeedSensor",
                 "CwRejectConfirmSensor",
                 "CwBinFullSensor",
                 "CwAirPressureSensor",
                 "CwBinDoorMonitor",
-                "CwRejectVerification",
                 "CwSummary"
             )
         }

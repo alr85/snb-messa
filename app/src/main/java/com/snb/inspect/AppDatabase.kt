@@ -68,7 +68,7 @@ import com.snb.inspect.dataClasses.UserManualLocal
         CwSystemNoteLocal::class
 
     ],
-    version = 88,
+    version = 90,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

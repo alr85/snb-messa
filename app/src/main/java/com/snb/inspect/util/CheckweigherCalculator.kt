@@ -155,10 +155,12 @@ data class ToleranceConfig(
     val manualMeanErrorUnit: String = "GRAMS",
     val manualStdDevValue: Double = 0.5,
     val manualStdDevUnit: String = "GRAMS",
+    val manualZoiValue: Double = 0.0,
+    val manualZoiUnit: String = "GRAMS",
     val staticDivisionMultiplier: Double = 1.0,
     val dynamicDivisionMultiplier: Double = 2.0,
     val nominalPackageWeightQn: Double = 0.0,
-    val stdDevPercentageOfTne: Double = 10.0,
+    val stdDevPercentageOfTne: Double = 6.67,
     val accuracyClass: String = "XIII",
     val designationFactorX: Double = 1.0,
     val verificationScaleIntervalE: Double = 1.0,
@@ -171,10 +173,13 @@ data class EvaluatedToleranceLimits(
     val allowedStaticMpe: Double,
     val allowedMaxMeanError: Double,
     val allowedMaxStdDev: Double,
+    val allowedMaxZoi: Double = Double.MAX_VALUE,
+    val adjustmentThreshold: Double? = null,
     val tne: Double? = null,
     val staticMpeLabel: String = "",
     val maxMeanErrorLabel: String = "",
     val maxStdDevLabel: String = "",
+    val maxZoiLabel: String = "",
     val description: String = ""
 )
 
@@ -222,11 +227,17 @@ data class DynamicRepeatabilityResult(
     val dynamicMeanError: Double,
     val sampleStdDev: Double,
     val threeSigma: Double,
+    val sixSigmaZoi: Double = 0.0,
     val dynamicAccuracyBand: Double,
     val allowedMaxMeanError: Double,
     val allowedMaxStdDev: Double,
+    val allowedMaxZoi: Double = Double.MAX_VALUE,
+    val maxZoiLabel: String = "",
+    val adjustmentThreshold: Double? = null,
     val isMeanErrorPass: Boolean,
+    val isMeanErrorAdjustmentAdvised: Boolean = false,
     val isStdDevPass: Boolean,
+    val isZoiPass: Boolean = true,
     val isSampleCountSufficient: Boolean,
     val isOverallPass: Boolean
 )
@@ -410,46 +421,114 @@ object CheckweigherCalculator {
             }
 
             ToleranceMode.MANUAL_SPEC -> {
-                val meanErrGrams = if (config.manualMeanErrorUnit == "PERCENT") {
-                    if (hasRef) roundTo((config.manualMeanErrorValue / 100.0) * ref, 3) else 0.0
-                } else {
-                    roundTo(config.manualMeanErrorValue, 3)
+                val qnVal = if (config.nominalPackageWeightQn > 0.0) config.nominalPackageWeightQn else ref
+                val isMeanErrPercentTne = config.manualMeanErrorUnit == "PERCENT_TNE"
+                val isMeanErrPercent = config.manualMeanErrorUnit.startsWith("PERCENT")
+
+                val meanErrGrams = when {
+                    isMeanErrPercentTne -> {
+                        if (qnVal > 0.0) {
+                            val tne = calculateTne(qnVal)
+                            roundTo((config.manualMeanErrorValue / 100.0) * tne, 3)
+                        } else 0.0
+                    }
+                    isMeanErrPercent -> {
+                        if (hasRef) roundTo((config.manualMeanErrorValue / 100.0) * ref, 3) else 0.0
+                    }
+                    else -> roundTo(config.manualMeanErrorValue, 3)
                 }
 
-                val stdDevGrams = if (config.manualStdDevUnit == "PERCENT") {
-                    if (hasRef) roundTo((config.manualStdDevValue / 100.0) * ref, 3) else 0.0
-                } else {
-                    roundTo(config.manualStdDevValue, 3)
+                val isStdDevPercentTne = config.manualStdDevUnit == "PERCENT_TNE"
+                val isStdDevPercent = config.manualStdDevUnit.startsWith("PERCENT")
+
+                val stdDevGrams = when {
+                    isStdDevPercentTne -> {
+                        if (qnVal > 0.0) {
+                            val tne = calculateTne(qnVal)
+                            roundTo((config.manualStdDevValue / 100.0) * tne, 3)
+                        } else 0.0
+                    }
+                    isStdDevPercent -> {
+                        if (hasRef) roundTo((config.manualStdDevValue / 100.0) * ref, 3) else 0.0
+                    }
+                    else -> roundTo(config.manualStdDevValue, 3)
                 }
 
-                val staticMpeLabel = if (config.manualMeanErrorUnit == "PERCENT") {
-                    if (hasRef) "±${"%.2f".format(config.manualMeanErrorValue)}% (±${"%.2f".format(meanErrGrams)}g)" else "±${"%.2f".format(config.manualMeanErrorValue)}% of Ref Wt"
-                } else {
-                    "±${"%.2f".format(meanErrGrams)}g"
+                val isZoiPercentTne = config.manualZoiUnit == "PERCENT_TNE"
+                val isZoiPercent = config.manualZoiUnit.startsWith("PERCENT")
+
+                val zoiGrams = when {
+                    isZoiPercentTne -> {
+                        if (qnVal > 0.0) {
+                            val tne = calculateTne(qnVal)
+                            roundTo((config.manualZoiValue / 100.0) * tne, 3)
+                        } else 0.0
+                    }
+                    isZoiPercent -> {
+                        if (hasRef) roundTo((config.manualZoiValue / 100.0) * ref, 3) else 0.0
+                    }
+                    else -> roundTo(config.manualZoiValue, 3)
                 }
 
-                val maxMeanErrorLabel = staticMpeLabel
+                val allowedMaxMeanErr = if (config.manualMeanErrorValue > 0.0 && (!isMeanErrPercent || hasRef || (isMeanErrPercentTne && qnVal > 0.0))) meanErrGrams else Double.MAX_VALUE
+                val allowedMaxStdDev = if (config.manualStdDevValue > 0.0 && (!isStdDevPercent || hasRef || (isStdDevPercentTne && qnVal > 0.0))) stdDevGrams else Double.MAX_VALUE
+                val allowedMaxZoi = if (config.manualZoiValue > 0.0 && (!isZoiPercent || hasRef || (isZoiPercentTne && qnVal > 0.0))) zoiGrams else Double.MAX_VALUE
 
-                val maxStdDevLabel = if (config.manualStdDevUnit == "PERCENT") {
-                    if (hasRef) "${"%.2f".format(config.manualStdDevValue)}% (${"%.2f".format(stdDevGrams)}g)" else "${"%.2f".format(config.manualStdDevValue)}% of Ref Wt"
-                } else {
-                    "${"%.2f".format(stdDevGrams)}g"
+                val maxMeanErrorLabel = when {
+                    config.manualMeanErrorValue <= 0.0 -> "Advisory"
+                    isMeanErrPercentTne -> {
+                        if (qnVal > 0.0) "±${"%.2f".format(config.manualMeanErrorValue)}% TNE (±${"%.2f".format(meanErrGrams)}g)"
+                        else "±${"%.2f".format(config.manualMeanErrorValue)}% of TNE"
+                    }
+                    isMeanErrPercent -> {
+                        if (hasRef) "±${"%.2f".format(config.manualMeanErrorValue)}% Target Wt (±${"%.2f".format(meanErrGrams)}g)"
+                        else "±${"%.2f".format(config.manualMeanErrorValue)}% of Target Wt"
+                    }
+                    else -> "±${"%.2f".format(meanErrGrams)}g"
+                }
+
+                val maxStdDevLabel = when {
+                    config.manualStdDevValue <= 0.0 -> "Advisory"
+                    isStdDevPercentTne -> {
+                        if (qnVal > 0.0) "${"%.2f".format(config.manualStdDevValue)}% TNE (${"%.2f".format(stdDevGrams)}g)"
+                        else "${"%.2f".format(config.manualStdDevValue)}% of TNE"
+                    }
+                    isStdDevPercent -> {
+                        if (hasRef) "${"%.2f".format(config.manualStdDevValue)}% Target Wt (${"%.2f".format(stdDevGrams)}g)"
+                        else "${"%.2f".format(config.manualStdDevValue)}% of Target Wt"
+                    }
+                    else -> "${"%.2f".format(stdDevGrams)}g"
+                }
+
+                val maxZoiLabel = when {
+                    config.manualZoiValue <= 0.0 -> "Advisory"
+                    isZoiPercentTne -> {
+                        if (qnVal > 0.0) "${"%.2f".format(config.manualZoiValue)}% TNE (${"%.2f".format(zoiGrams)}g)"
+                        else "${"%.2f".format(config.manualZoiValue)}% of TNE"
+                    }
+                    isZoiPercent -> {
+                        if (hasRef) "${"%.2f".format(config.manualZoiValue)}% Target Wt (${"%.2f".format(zoiGrams)}g)"
+                        else "${"%.2f".format(config.manualZoiValue)}% of Target Wt"
+                    }
+                    else -> "${"%.2f".format(zoiGrams)}g"
                 }
 
                 val desc = if (hasRef) {
-                    "Manual Spec (@ ${"%.1f".format(ref)}g ref): Max Mean Error $staticMpeLabel, Max Std Dev $maxStdDevLabel"
+                    "Manual Spec (@ ${"%.1f".format(ref)}g ref): Max Mean Error $maxMeanErrorLabel, Max Std Dev $maxStdDevLabel, Max ZOI $maxZoiLabel"
                 } else {
-                    "Manual Spec: Max Mean Error $staticMpeLabel, Max Std Dev $maxStdDevLabel"
+                    "Manual Spec: Max Mean Error $maxMeanErrorLabel, Max Std Dev $maxStdDevLabel, Max ZOI $maxZoiLabel"
                 }
 
                 EvaluatedToleranceLimits(
                     mode = ToleranceMode.MANUAL_SPEC,
-                    allowedStaticMpe = if (config.manualMeanErrorUnit == "PERCENT" && !hasRef) Double.MAX_VALUE else meanErrGrams,
-                    allowedMaxMeanError = if (config.manualMeanErrorUnit == "PERCENT" && !hasRef) Double.MAX_VALUE else meanErrGrams,
-                    allowedMaxStdDev = if (config.manualStdDevUnit == "PERCENT" && !hasRef) Double.MAX_VALUE else stdDevGrams,
-                    staticMpeLabel = staticMpeLabel,
+                    allowedStaticMpe = allowedMaxMeanErr,
+                    allowedMaxMeanError = allowedMaxMeanErr,
+                    allowedMaxStdDev = allowedMaxStdDev,
+                    allowedMaxZoi = allowedMaxZoi,
+                    staticMpeLabel = maxMeanErrorLabel,
                     maxMeanErrorLabel = maxMeanErrorLabel,
                     maxStdDevLabel = maxStdDevLabel,
+                    maxZoiLabel = maxZoiLabel,
                     description = desc
                 )
             }
@@ -484,8 +563,10 @@ object CheckweigherCalculator {
 
                 if (qn > 0.0) {
                     val tne = calculateTne(qn)
-                    val maxStdDev = roundTo((pct / 100.0) * tne, 3)
-                    val maxMeanErr = roundTo(0.20 * tne, 3)
+                    val maxStdDev = roundTo(tne / 15.0, 3)
+                    val maxMeanErr = roundTo(0.10 * tne, 3)
+                    val adjThreshold = roundTo(e, 3)
+                    val maxZoi = roundTo(0.40 * tne, 3)
                     val staticMpe = roundTo(0.10 * tne, 3)
 
                     EvaluatedToleranceLimits(
@@ -493,11 +574,14 @@ object CheckweigherCalculator {
                         allowedStaticMpe = staticMpe,
                         allowedMaxMeanError = maxMeanErr,
                         allowedMaxStdDev = maxStdDev,
+                        allowedMaxZoi = maxZoi,
+                        adjustmentThreshold = adjThreshold,
                         tne = tne,
                         staticMpeLabel = "±${"%.2f".format(staticMpe)}g (10% TNE)",
-                        maxMeanErrorLabel = "±${"%.2f".format(maxMeanErr)}g (20% TNE)",
-                        maxStdDevLabel = "${"%.2f".format(maxStdDev)}g (${"%.0f".format(pct)}% TNE)",
-                        description = "UK Packaged Goods Regs 2006 (Qn=${"%.1f".format(qn)}g, TNE=${"%.2f".format(tne)}g): Static MPE ±${"%.2f".format(staticMpe)}g, Max Mean Error ±${"%.2f".format(maxMeanErr)}g, Max Std Dev ${"%.2f".format(maxStdDev)}g"
+                        maxMeanErrorLabel = "±${"%.2f".format(maxMeanErr)}g (10% TNE)",
+                        maxStdDevLabel = "${"%.2f".format(maxStdDev)}g (TNE/15)",
+                        maxZoiLabel = "${"%.2f".format(maxZoi)}g (2/5 TNE)",
+                        description = "UK Packaged Goods Regs 2006 / WELMEC Annex 5 (Qn=${"%.1f".format(qn)}g, TNE=${"%.2f".format(tne)}g): Static MPE ±${"%.2f".format(staticMpe)}g, Max Mean Error ±${"%.2f".format(maxMeanErr)}g, Max Std Dev ${"%.2f".format(maxStdDev)}g, Max ZOI ${"%.2f".format(maxZoi)}g"
                     )
                 } else {
                     EvaluatedToleranceLimits(
@@ -505,10 +589,13 @@ object CheckweigherCalculator {
                         allowedStaticMpe = Double.MAX_VALUE,
                         allowedMaxMeanError = Double.MAX_VALUE,
                         allowedMaxStdDev = Double.MAX_VALUE,
+                        allowedMaxZoi = Double.MAX_VALUE,
+                        adjustmentThreshold = null,
                         staticMpeLabel = "10% of TNE",
-                        maxMeanErrorLabel = "20% of TNE",
-                        maxStdDevLabel = "${"%.0f".format(pct)}% of TNE",
-                        description = "UK Packaged Goods Regs 2006: Evaluates TNE based on Target Pack Weight Qn (Static MPE = 10% TNE, Dyn Mean Error = 20% TNE, Max Std Dev = ${"%.0f".format(pct)}% TNE)."
+                        maxMeanErrorLabel = "10% of TNE",
+                        maxStdDevLabel = "TNE / 15",
+                        maxZoiLabel = "2/5th TNE",
+                        description = "UK Packaged Goods Regs 2006: Evaluates TNE based on Target Pack Weight Qn (Static MPE = 10% TNE, Dyn Mean Error = 10% TNE, Max Std Dev = TNE/15, Max ZOI = 2/5th TNE)."
                     )
                 }
             }
@@ -928,6 +1015,9 @@ object CheckweigherCalculator {
         readings: List<Double>,
         allowedMaxMeanError: Double,
         allowedMaxStdDev: Double,
+        allowedMaxZoi: Double = Double.MAX_VALUE,
+        maxZoiLabel: String = "",
+        adjustmentThreshold: Double? = null,
         isOimlComplianceMode: Boolean = false
     ): DynamicRepeatabilityResult {
         val count = readings.size
@@ -937,13 +1027,16 @@ object CheckweigherCalculator {
         val meanError = roundTo(mean - referenceWeight, 3)
         val s = if (count >= 2) roundTo(calculateSampleStdDev(readings), 4) else 0.0
         val threeSigma = roundTo(3.0 * s, 3)
+        val sixSigmaZoi = roundTo(6.0 * s, 3)
         val accuracyBand = roundTo(abs(meanError) + threeSigma, 3)
 
-        val isMeanErrorPass = abs(meanError) <= allowedMaxMeanError
-        val isStdDevPass = s <= allowedMaxStdDev
+        val isMeanErrorPass = if (allowedMaxMeanError != Double.MAX_VALUE) abs(meanError) <= allowedMaxMeanError else true
+        val isMeanErrorAdjustmentAdvised = adjustmentThreshold != null && allowedMaxMeanError != Double.MAX_VALUE && abs(meanError) > adjustmentThreshold && abs(meanError) <= allowedMaxMeanError
+        val isStdDevPass = if (allowedMaxStdDev != Double.MAX_VALUE) s <= allowedMaxStdDev else true
+        val isZoiPass = if (allowedMaxZoi != Double.MAX_VALUE) sixSigmaZoi <= allowedMaxZoi else true
         val isSampleSufficient = count >= minRequired
 
-        val overallPass = isMeanErrorPass && isStdDevPass && isSampleSufficient
+        val overallPass = isMeanErrorPass && isStdDevPass && isZoiPass && isSampleSufficient
 
         return DynamicRepeatabilityResult(
             referenceWeight = referenceWeight,
@@ -956,11 +1049,17 @@ object CheckweigherCalculator {
             dynamicMeanError = meanError,
             sampleStdDev = s,
             threeSigma = threeSigma,
+            sixSigmaZoi = sixSigmaZoi,
             dynamicAccuracyBand = accuracyBand,
             allowedMaxMeanError = allowedMaxMeanError,
             allowedMaxStdDev = allowedMaxStdDev,
+            allowedMaxZoi = allowedMaxZoi,
+            maxZoiLabel = maxZoiLabel,
+            adjustmentThreshold = adjustmentThreshold,
             isMeanErrorPass = isMeanErrorPass,
+            isMeanErrorAdjustmentAdvised = isMeanErrorAdjustmentAdvised,
             isStdDevPass = isStdDevPass,
+            isZoiPass = isZoiPass,
             isSampleCountSufficient = isSampleSufficient,
             isOverallPass = overallPass
         )

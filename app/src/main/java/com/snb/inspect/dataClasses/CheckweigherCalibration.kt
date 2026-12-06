@@ -163,6 +163,7 @@ class CheckweigherCalibrationLocal(
     var beltSpeed: String = ""
     var tareConfiguration: String = ""
     var isStaticRefGrossWeight: Boolean = false
+    var isTarePreSubtracted: Boolean = true
     var operatingConditionsNotes: String = ""
 
     //-----------------------------------------------------------------------Dynamic Test 'As Found'
@@ -232,10 +233,12 @@ class CheckweigherCalibrationLocal(
     var manualMeanErrorUnit: String = "GRAMS"
     var manualStdDevValue: String = "0.5"
     var manualStdDevUnit: String = "GRAMS"
+    var manualZoiValue: String = ""
+    var manualZoiUnit: String = "GRAMS"
     var staticDivisionMultiplier: String = "1.0"
     var dynamicDivisionMultiplier: String = "2.0"
     var nominalPackageWeightQn: String = ""
-    var stdDevPercentageOfTne: String = "10.0"
+    var stdDevPercentageOfTne: String = "6.67"
     var designationFactorX: String = "1.0"
     var inspectionType: String = "INITIAL_VERIFICATION"
     var oimlComplianceModeEnabled: Boolean = false
