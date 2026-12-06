@@ -365,7 +365,7 @@ fun CalCwTolerancesAndAssessment(viewModel: CalibrationCheckweigherViewModel) {
                         if (currentMode == ToleranceMode.PACKAGED_GOODS_TNE) {
                             val evalLimits by viewModel.evaluatedToleranceLimits.collectAsState()
                             val qnVal = viewModel.nominalPackageWeightQn.value.toDoubleOrNull()
-                                ?: viewModel.grossWeight.value.toDoubleOrNull()
+                                ?: viewModel.nominalQuantityAsFound.value.toDoubleOrNull()
 
                             Surface(
                                 color = Color(0xFFE8F5E9),

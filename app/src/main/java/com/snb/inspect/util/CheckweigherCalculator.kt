@@ -884,10 +884,8 @@ object CheckweigherCalculator {
         val centreReading = centreReadingStr.toDoubleOrNull()
         val scaleInterval = scaleIntervalStr.toDoubleOrNull() ?: 1.0
 
-        val baseline = centreReading ?: testLoad
-
-        val frontError = roundTo(frontReading - baseline, 3)
-        val backError = roundTo(backReading - baseline, 3)
+        val frontError = roundTo(frontReading - testLoad, 3)
+        val backError = roundTo(backReading - testLoad, 3)
         val maxError = roundTo(maxOf(abs(frontError), abs(backError)), 3)
 
         val (mpe, toleranceDescription) = if (allowedMpeOverride != null && toleranceDescriptionOverride != null) {
@@ -910,7 +908,7 @@ object CheckweigherCalculator {
 
         return DynamicEccentricityTestResult(
             testLoad = testLoad,
-            referenceWeight = baseline,
+            referenceWeight = testLoad,
             frontReading = frontReading,
             backReading = backReading,
             centreReading = centreReading,

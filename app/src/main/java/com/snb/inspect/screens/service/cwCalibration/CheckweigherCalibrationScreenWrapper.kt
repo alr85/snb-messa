@@ -24,13 +24,11 @@ import com.snb.inspect.CalibrationBanner
 import com.snb.inspect.calibrationViewModels.CalibrationCheckweigherViewModel
 import com.snb.inspect.ui.theme.FormBackground
 import com.snb.inspect.ui.theme.CheckweigherCalibrationNavGraphContent
-import com.snb.inspect.util.InAppLogger
 import com.snb.inspect.formModules.LocalCalibrationCurrentRoute
 import com.snb.inspect.formModules.LocalCalibrationNavController
 import com.snb.inspect.formModules.LocalCalibrationRouteOrder
 import com.snb.inspect.formModules.LocalCalibrationViewModel
 
-@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun CheckweigherCalibrationScreenWrapper(
     navController: NavHostController,
@@ -60,6 +58,7 @@ fun CheckweigherCalibrationScreenWrapper(
                 "CwTolerancesAndAssessment",
                 "CwTestProductDetails",
                 "CwDynamicTestAsFound",
+                "CwKnownMassTest",
                 "CwDynamicEccentricityTest",
                 "CwStaticScaleReference",
                 "CwEngineerTestWeight",

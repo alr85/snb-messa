@@ -39,9 +39,9 @@ fun CalCwDynamicTestAsFound(viewModel: CalibrationCheckweigherViewModel) {
             viewModel.grossWeight.value.isNotBlank() ||
             viewModel.nominalPackageWeightQn.value.isNotBlank()
 
-    val isNextStepEnabled = hasRefWeight &&
+    val isNextStepEnabled = (hasRefWeight &&
             validCount >= targetPasses &&
-            (!isOimlCompliance || validCount >= minRequiredRuns)
+            (!isOimlCompliance || validCount >= minRequiredRuns))
 
     LaunchedEffect(isNextStepEnabled) {
         viewModel.setCurrentScreenNextEnabled(isNextStepEnabled)
@@ -115,7 +115,7 @@ fun CalCwDynamicTestAsFound(viewModel: CalibrationCheckweigherViewModel) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 val qnVal = viewModel.nominalPackageWeightQn.value.toDoubleOrNull()
-                                    ?: viewModel.grossWeight.value.toDoubleOrNull()
+                                    ?: viewModel.nominalQuantityAsFound.value.toDoubleOrNull()
                                 val tneVal = if (qnVal != null && qnVal > 0.0) com.snb.inspect.util.CheckweigherCalculator.calculateTne(qnVal) else evalLimits.tne
                                 Text(
                                     text = if (tneVal != null && tneVal > 0.0) "%.2f g".format(tneVal) else "—",
@@ -388,7 +388,7 @@ private fun DynamicStatisticsCard(res: DynamicRepeatabilityResult) {
                         else -> "Limit: ±%.2fg".format(res.allowedMaxMeanError)
                     },
                     isPass = if (isAdvisory || res.allowedMaxMeanError == Double.MAX_VALUE) null else res.isMeanErrorPass,
-                    isAdjustmentAdvised = if (isAdvisory || res.allowedMaxMeanError == Double.MAX_VALUE) false else res.isMeanErrorAdjustmentAdvised,
+                    isAdjustmentAdvised = !isAdvisory && res.allowedMaxMeanError != Double.MAX_VALUE && res.isMeanErrorAdjustmentAdvised,
                     helpText = "The systematic calibration error or offset between the average dynamic reading and the true reference weight of the test pack.\n\nCalculation: Mean - Reference Weight\n\nThresholds:\n• Within 1d: Optimal alignment\n• Within 10% TNE: Service Acceptance Pass (Adjustment Advised if >1d)\n• Exceeding 10% TNE: Fail",
                     modifier = Modifier.weight(1f)
                 )
@@ -458,13 +458,13 @@ private fun DynamicStatisticsCard(res: DynamicRepeatabilityResult) {
 private fun ValueBox(
     title: String,
     value: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     isPass: Boolean? = null,
     isAdjustmentAdvised: Boolean = false,
-    helpText: String? = null,
-    modifier: Modifier = Modifier
+    helpText: String? = null
 ) {
-    var showHelpDialog by remember { mutableStateOf(false) }
+    var showHelpDialog by remember { mutableStateOf(value = false) }
 
     val valueTextColor = when {
         isAdjustmentAdvised -> Color(0xFFE65100)

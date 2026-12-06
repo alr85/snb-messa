@@ -74,6 +74,12 @@ fun CheckweigherCalibrationNavGraphContent(
             }
         }
 
+        composable("CwKnownMassTest") {
+            onScreenChanged {
+                CalCwKnownMassTest(viewModel)
+            }
+        }
+
         composable("CwDynamicEccentricityTest") {
             onScreenChanged {
                 CalCwDynamicEccentricityTest(viewModel)

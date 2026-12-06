@@ -1,25 +1,21 @@
 package com.snb.inspect.screens.service.cwCalibration
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.snb.inspect.calibrationViewModels.CalibrationCheckweigherViewModel
 import com.snb.inspect.formModules.CalibrationHeader
 import com.snb.inspect.formModules.LabeledTextFieldWithHelp
-import com.snb.inspect.ui.theme.AppCard
 import com.snb.inspect.ui.theme.ScrollableWithScrollbar
 
 @Composable
 fun CalCwTestProductDetails(viewModel: CalibrationCheckweigherViewModel) {
     val description = viewModel.productDescription.value
     val targetQn = viewModel.nominalPackageWeightQn.value
-    val gross = viewModel.grossWeight.value
 
-    val isNextStepEnabled = description.isNotBlank() || targetQn.isNotBlank() || gross.isNotBlank()
+    val isNextStepEnabled = description.isNotBlank() || targetQn.isNotBlank()
 
     LaunchedEffect(isNextStepEnabled) {
         viewModel.setCurrentScreenNextEnabled(isNextStepEnabled)
@@ -81,25 +77,12 @@ fun CalCwTestProductDetails(viewModel: CalibrationCheckweigherViewModel) {
                     keyboardType = KeyboardType.Decimal
                 )
 
-
-
-                LabeledTextFieldWithHelp(
-                    label = "Gross Weight (g)",
-                    value = viewModel.grossWeight.value,
-                    onValueChange = viewModel::setGrossWeight,
-                    helpText = "Use a calibrated scale to weigh the test package. Enter gross weight in grams.",
-                    keyboardType = KeyboardType.Decimal
-                )
-
-                //TODO Change the below input to a Engineer Notes type input
-
                 LabeledTextFieldWithHelp(
                     label = "Operating Conditions Notes",
                     value = viewModel.operatingConditionsNotes.value,
                     onValueChange = viewModel::setOperatingConditionsNotes,
                     helpText = "Additional notes on operating conditions during testing."
                 )
-
 
                 Spacer(Modifier.height(60.dp))
             }

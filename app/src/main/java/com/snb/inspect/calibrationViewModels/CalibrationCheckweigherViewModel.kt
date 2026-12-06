@@ -11,7 +11,6 @@ import androidx.lifecycle.viewModelScope
 import com.snb.inspect.ApiService
 import com.snb.inspect.FetchResult
 import com.snb.inspect.daos.CheckweigherCalibrationDAO
-import com.snb.inspect.daos.MdModelsDAO
 import com.snb.inspect.daos.MeasuringEquipmentDAO
 import com.snb.inspect.daos.MetalDetectorSystemsDAO
 import com.snb.inspect.daos.SystemTypeDAO
@@ -308,7 +307,7 @@ class CalibrationCheckweigherViewModel(
 
         // Tolerances & Assessment
         _toleranceSource.value = cal.toleranceSource.orEmpty().ifBlank { "SNB_GUIDANCE" }
-        _toleranceMode.value = com.snb.inspect.util.ToleranceMode.values().find {
+        _toleranceMode.value = com.snb.inspect.util.ToleranceMode.entries.find {
             it.name.equals(cal.toleranceMode, ignoreCase = true) || it.label.equals(cal.toleranceMode, ignoreCase = true)
         } ?: when (cal.toleranceSource) {
             "MANUFACTURER", "CUSTOMER" -> com.snb.inspect.util.ToleranceMode.MANUAL_SPEC
@@ -1054,7 +1053,13 @@ class CalibrationCheckweigherViewModel(
 
     private val _grossWeight = mutableStateOf("")
     val grossWeight: State<String> = _grossWeight
-    fun setGrossWeight(v: String) { _grossWeight.value = v }
+    fun setGrossWeight(v: String) {
+        val clean = com.snb.inspect.core.InputTransforms.decimal(v)
+        _grossWeight.value = clean
+        if (_staticScaleWeightAsFound.value.isBlank()) {
+            _staticScaleWeightAsFound.value = clean
+        }
+    }
 
     private val _tareWeight = mutableStateOf("")
     val tareWeight: State<String> = _tareWeight
@@ -1513,7 +1518,7 @@ class CalibrationCheckweigherViewModel(
             manualZoiUnit = _manualZoiUnit.value,
             staticDivisionMultiplier = _staticDivisionMultiplier.value.toDoubleOrNull() ?: 1.0,
             dynamicDivisionMultiplier = _dynamicDivisionMultiplier.value.toDoubleOrNull() ?: 2.0,
-            nominalPackageWeightQn = _nominalPackageWeightQn.value.toDoubleOrNull() ?: _grossWeight.value.toDoubleOrNull() ?: 0.0,
+            nominalPackageWeightQn = _nominalPackageWeightQn.value.toDoubleOrNull() ?: _nominalQuantityAsFound.value.toDoubleOrNull() ?: 0.0,
             stdDevPercentageOfTne = _stdDevPercentageOfTne.value.toDoubleOrNull() ?: 6.67,
             accuracyClass = _accuracyClass.value,
             designationFactorX = _designationFactorX.value.toDoubleOrNull() ?: 1.0,
@@ -1524,11 +1529,33 @@ class CalibrationCheckweigherViewModel(
         val e = _scaleInterval.value.toDoubleOrNull() ?: 1.0
         val ref = _nominalPackageWeightQn.value.toDoubleOrNull()
             ?: _nominalQuantityAsFound.value.toDoubleOrNull()
-            ?: _grossWeight.value.toDoubleOrNull()
             ?: _maxCapacity.value.toDoubleOrNull()
             ?: 100.0
         com.snb.inspect.util.CheckweigherCalculator.evaluateToleranceLimits(config, e, ref)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, com.snb.inspect.util.CheckweigherCalculator.evaluateToleranceLimits(com.snb.inspect.util.ToleranceConfig(), 1.0, 100.0))
+
+    // Dynamic Repeatability State
+    private val _dynamicRefWeight = mutableStateOf("")
+    val dynamicRefWeight: State<String> = _dynamicRefWeight
+    fun setDynamicRefWeight(v: String) { _dynamicRefWeight.value = com.snb.inspect.core.InputTransforms.decimal(v) }
+
+    private val _dynamicBeltSpeedUnit = mutableStateOf("m/min")
+    val dynamicBeltSpeedUnit: State<String> = _dynamicBeltSpeedUnit
+    fun setDynamicBeltSpeedUnit(v: String) { _dynamicBeltSpeedUnit.value = v }
+
+    fun getEffectiveDynamicRefWeight(): Double? {
+        val qn = _nominalPackageWeightQn.value.toDoubleOrNull()
+        val gross = _grossWeight.value.toDoubleOrNull()
+        val tare = _tareWeight.value.toDoubleOrNull() ?: 0.0
+
+        return when {
+            qn != null && qn > 0.0 -> qn
+            gross != null && gross > 0.0 -> if (gross > tare) gross - tare else gross
+            else -> _dynamicRefWeight.value.toDoubleOrNull()
+                ?: _nominalQuantityAsFound.value.toDoubleOrNull()
+                ?: _staticScaleWeightAsFound.value.toDoubleOrNull()
+        }
+    }
 
     private val _dynamicEccentricityTestWeightAsFound = mutableStateOf("")
     val dynamicEccentricityTestWeightAsFound: State<String> = _dynamicEccentricityTestWeightAsFound
@@ -1571,13 +1598,27 @@ class CalibrationCheckweigherViewModel(
     fun setDynamicEccentricityOimlClass(v: String) { _dynamicEccentricityOimlClass.value = v }
 
     val evaluatedDynamicEccentricityResultAsFound: StateFlow<com.snb.inspect.util.DynamicEccentricityTestResult?> = snapshotFlow {
-        val testLoad = _dynamicEccentricityTestWeightAsFound.value.ifBlank { _staticScaleWeightAsFound.value.ifBlank { _grossWeight.value } }
+        val testLoad = getEffectiveDynamicRefWeight()?.toString()
+            ?: _grossWeight.value.ifBlank { _staticScaleWeightAsFound.value }
+        if (testLoad.isBlank()) return@snapshotFlow null
+
         val limits = evaluatedToleranceLimits.value
+        val isNet = _isTarePreSubtracted.value ?: true
+        val tare = _tareWeight.value.toDoubleOrNull() ?: 0.0
+
+        val rawFront = _dynamicEccentricityFrontReadingAsFound.value.toDoubleOrNull()
+        val rawBack = _dynamicEccentricityBackReadingAsFound.value.toDoubleOrNull()
+        val rawCentre = _dynamicEccentricityCentreReadingAsFound.value.toDoubleOrNull()
+
+        val frontReadingStr = rawFront?.let { if (!isNet && tare > 0.0) (it - tare).toString() else it.toString() }.orEmpty()
+        val backReadingStr = rawBack?.let { if (!isNet && tare > 0.0) (it - tare).toString() else it.toString() }.orEmpty()
+        val centreReadingStr = rawCentre?.let { if (!isNet && tare > 0.0) (it - tare).toString() else it.toString() }.orEmpty()
+
         com.snb.inspect.util.CheckweigherCalculator.evaluateDynamicEccentricityTest(
             testLoadStr = testLoad,
-            frontReadingStr = _dynamicEccentricityFrontReadingAsFound.value,
-            backReadingStr = _dynamicEccentricityBackReadingAsFound.value,
-            centreReadingStr = _dynamicEccentricityCentreReadingAsFound.value,
+            frontReadingStr = frontReadingStr,
+            backReadingStr = backReadingStr,
+            centreReadingStr = centreReadingStr,
             scaleIntervalStr = _scaleInterval.value,
             accuracyClass = _accuracyClass.value,
             toleranceSource = _toleranceMode.value.name,
@@ -1589,7 +1630,7 @@ class CalibrationCheckweigherViewModel(
             allowedMpeOverride = limits.allowedStaticMpe,
             toleranceDescriptionOverride = limits.description
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _repeatabilityTestResultAsFound = mutableStateOf("")
     val repeatabilityTestResultAsFound: State<String> = _repeatabilityTestResultAsFound
@@ -1766,43 +1807,7 @@ class CalibrationCheckweigherViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // Dynamic Repeatability State
-    private val _dynamicRefWeight = mutableStateOf("")
-    val dynamicRefWeight: State<String> = _dynamicRefWeight
-    fun setDynamicRefWeight(v: String) { _dynamicRefWeight.value = com.snb.inspect.core.InputTransforms.decimal(v) }
-
-    private val _dynamicBeltSpeedUnit = mutableStateOf("m/min")
-    val dynamicBeltSpeedUnit: State<String> = _dynamicBeltSpeedUnit
-    fun setDynamicBeltSpeedUnit(v: String) { _dynamicBeltSpeedUnit.value = v }
-
-    fun getEffectiveDynamicRefWeight(): Double? {
-        val qn = _nominalPackageWeightQn.value.toDoubleOrNull()
-        val gross = _grossWeight.value.toDoubleOrNull()
-        val tare = _tareWeight.value.toDoubleOrNull() ?: 0.0
-
-        return when {
-            qn != null && qn > 0.0 -> qn
-            gross != null && gross > 0.0 -> if (gross > tare) gross - tare else gross
-            else -> _dynamicRefWeight.value.toDoubleOrNull()
-                ?: _nominalQuantityAsFound.value.toDoubleOrNull()
-                ?: _staticScaleWeightAsFound.value.toDoubleOrNull()
-        }
-    }
-
     val evaluatedDynamicRepeatabilityResult: StateFlow<com.snb.inspect.util.DynamicRepeatabilityResult?> = snapshotFlow {
-        // Observe tolerance configuration changes
-        val mode = _toleranceMode.value
-        val manualMean = _manualMeanErrorValue.value
-        val manualMeanUnit = _manualMeanErrorUnit.value
-        val manualStd = _manualStdDevValue.value
-        val manualStdUnit = _manualStdDevUnit.value
-        val manualZoi = _manualZoiValue.value
-        val manualZoiUnit = _manualZoiUnit.value
-        val tnePct = _stdDevPercentageOfTne.value
-        val accClass = _accuracyClass.value
-        val desX = _designationFactorX.value
-        val eInterval = _scaleInterval.value
-
         val refNetW = getEffectiveDynamicRefWeight() ?: return@snapshotFlow null
         val tare = _tareWeight.value.toDoubleOrNull() ?: 0.0
         val isNet = _isTarePreSubtracted.value ?: true
@@ -1836,7 +1841,7 @@ class CalibrationCheckweigherViewModel(
             adjustmentThreshold = limits.adjustmentThreshold,
             isOimlComplianceMode = _oimlComplianceModeEnabled.value
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _manufacturerTne = mutableStateOf("")
     val manufacturerTne: State<String> = _manufacturerTne
@@ -1949,9 +1954,8 @@ class CalibrationCheckweigherViewModel(
 
     // Calculation Results
     val dynamicAccuracyResultAsFound = androidx.compose.runtime.snapshotFlow {
-        val tNomVal = _nominalQuantityAsFound.value.toDoubleOrNull()
-            ?: _grossWeight.value.toDoubleOrNull()
-            ?: _nominalPackageWeightQn.value.toDoubleOrNull()
+        val tNomVal = _nominalPackageWeightQn.value.toDoubleOrNull()
+            ?: _nominalQuantityAsFound.value.toDoubleOrNull()
             ?: return@snapshotFlow null
         CheckweigherAccuracyCalculator.calculate(
             tNomVal,
@@ -2011,7 +2015,9 @@ class CalibrationCheckweigherViewModel(
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
 
     val dynamicAccuracyResultAsLeft = androidx.compose.runtime.snapshotFlow {
-        val tNomVal = _nominalQuantityAsLeft.value.toDoubleOrNull() ?: return@snapshotFlow null
+        val tNomVal = _nominalQuantityAsLeft.value.toDoubleOrNull()
+            ?: _nominalPackageWeightQn.value.toDoubleOrNull()
+            ?: return@snapshotFlow null
         CheckweigherAccuracyCalculator.calculate(
             tNomVal,
             _dynamicPassesAsLeft.value.map { it.toDoubleOrNull() },
@@ -2101,7 +2107,11 @@ class CalibrationCheckweigherViewModel(
         validMap["CwDynamicTestAsFound"] = hasRefWeightVal &&
                 _dynamicPassesAsFound.value.take(_requiredPassesCount.value).count { it.isNotBlank() } >= _requiredPassesCount.value
 
-        validMap["CwDynamicEccentricityTest"] = _dynamicEccentricityFrontReadingAsFound.value.isNotBlank() &&
+        validMap["CwKnownMassTest"] = _staticScaleWeightAsFound.value.isNotBlank() &&
+                _checkweigherWeightAsFound.value.isNotBlank()
+
+        validMap["CwDynamicEccentricityTest"] = _dynamicEccentricityCentreReadingAsFound.value.isNotBlank() &&
+                _dynamicEccentricityFrontReadingAsFound.value.isNotBlank() &&
                 _dynamicEccentricityBackReadingAsFound.value.isNotBlank()
 
         val activeCount = _staticTestCountAsFound.intValue
@@ -2173,6 +2183,7 @@ class CalibrationCheckweigherViewModel(
             "CwStaticScaleReference" -> "Static Scale Ref"
             "CwEngineerTestWeight" -> "Test Weight"
             "CwDynamicTestAsFound" -> "Dynamic Test (30 Passes)"
+            "CwKnownMassTest" -> "Known Mass Test"
             "CwDynamicEccentricityTest" -> "Dynamic Eccentricity (Off-Centre Weighing)"
             "CwStaticTestAsFound" -> "Static Weighing Tests (As Found)"
             "CwTolerancesAndAssessment" -> "Tolerances & Assessment"
